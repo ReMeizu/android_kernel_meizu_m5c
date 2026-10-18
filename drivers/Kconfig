@@ -205,3 +205,5 @@ source "drivers/fpga/Kconfig"
 source "drivers/tee/Kconfig"
 
 endmenu
+
+source "drivers/accesstokenid/Kconfig"

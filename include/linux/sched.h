@@ -2181,6 +2181,11 @@ struct task_struct {
 	unsigned long preempt_dur;
 #endif
 
+#ifdef CONFIG_ACCESS_TOKENID
+	u64 token;
+	u64 ftoken;
+#endif
+
 /* CPU-specific state of this task */
 	struct thread_struct thread;
 /*

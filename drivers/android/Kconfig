@@ -53,6 +53,11 @@ config ANDROID_BINDER_IPC_SELFTEST
 	  exhaustively with combinations of various buffer sizes and
 	  alignments.
 
+config BINDER_SENDER_INFO
+	bool "Get binder sender info"
+	depends on ANDROID_BINDER_IPC
+	default n
+
 endif # if ANDROID
 
 endmenu

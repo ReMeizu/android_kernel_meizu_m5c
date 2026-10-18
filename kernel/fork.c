@@ -503,6 +503,10 @@ static struct task_struct *dup_task_struct(struct task_struct *orig, int node)
 	stack_vm_area = task_stack_vm_area(tsk);
 
 	err = arch_dup_task_struct(tsk, orig);
+#ifdef CONFIG_ACCESS_TOKENID
+	tsk->token = orig->token;
+	tsk->ftoken = 0;
+#endif
 	if (err) {
 		pr_debug_ratelimited("[%d:%s] fork fail at arch_dup_task_struct, err:%d\n",
 			current->pid, current->comm, err);
