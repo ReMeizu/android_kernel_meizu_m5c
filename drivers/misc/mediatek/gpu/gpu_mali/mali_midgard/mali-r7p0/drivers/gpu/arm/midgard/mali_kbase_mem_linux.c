@@ -870,6 +870,12 @@ try_next:
 	return err;
 }
 
+/* m5c OpenHarmony diagnostics (debugfs mali0/forge_*), default off.
+ * forge_no_shrink: ignore MEM_COMMIT shrinks, the pages stay with the region.
+ * forge_trace_shrink: log every shrink (rate limited). */
+u8 forge_no_shrink;
+u8 forge_trace_shrink;
+
 int kbase_mem_commit(struct kbase_context *kctx, u64 gpu_addr, u64 new_pages, enum base_backing_threshold_status *failure_reason)
 {
 	u64 old_pages;
@@ -959,6 +965,14 @@ int kbase_mem_commit(struct kbase_context *kctx, u64 gpu_addr, u64 new_pages, en
 		/* shrinking */
 		struct kbase_cpu_mapping *mapping;
 		int err;
+
+		if (forge_trace_shrink)
+			pr_info_ratelimited("forge-kbase: shrink %llx %llu->%llu\n",
+					    gpu_addr, old_pages, new_pages);
+		if (forge_no_shrink) {
+			res = 0;
+			goto out_unlock;
+		}
 
 		/* first, unmap from any mappings affected */
 		list_for_each_entry(mapping, &reg->cpu_alloc->mappings, mappings_list) {

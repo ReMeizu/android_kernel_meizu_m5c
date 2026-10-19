@@ -301,6 +301,11 @@ void kbase_jd_free_external_resources(struct kbase_jd_atom *katom)
 #endif				/* CONFIG_KDS */
 }
 
+/* m5c OpenHarmony diagnostics (debugfs mali0/forge_sticky_umm), default off:
+ * keep an imported dma-buf mapped on the GPU after the last atom that listed
+ * it in extres; it is torn down with the region instead. */
+u8 forge_sticky_umm;
+
 static void kbase_jd_post_external_resources(struct kbase_jd_atom *katom)
 {
 	KBASE_DEBUG_ASSERT(katom);
@@ -326,7 +331,8 @@ static void kbase_jd_post_external_resources(struct kbase_jd_atom *katom)
 			if (alloc->type == KBASE_MEM_TYPE_IMPORTED_UMM) {
 				alloc->imported.umm.current_mapping_usage_count--;
 
-				if (0 == alloc->imported.umm.current_mapping_usage_count) {
+				if (0 == alloc->imported.umm.current_mapping_usage_count &&
+				    !forge_sticky_umm) {
 					struct kbase_va_region *reg;
 
 					reg = kbase_region_tracker_find_region_base_address(
@@ -483,7 +489,8 @@ static int kbase_jd_pre_external_resources(struct kbase_jd_atom *katom, const st
 					add_kds_resource(kds_res, kds_resources, &kds_res_count, kds_access_bitmap, res->ext_resource & BASE_EXT_RES_ACCESS_EXCLUSIVE);
 #endif
 				reg->gpu_alloc->imported.umm.current_mapping_usage_count++;
-				if (1 == reg->gpu_alloc->imported.umm.current_mapping_usage_count) {
+				if (1 == reg->gpu_alloc->imported.umm.current_mapping_usage_count &&
+				    !reg->gpu_alloc->imported.umm.sgt) {
 					/* use a local variable to not pollute err_ret_val
 					 * with a potential success value as some other gotos depend
 					 * on the default error code stored in err_ret_val */

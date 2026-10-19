@@ -1256,6 +1256,10 @@ void kbase_mem_kref_free(struct kref *kref)
 #endif
 #ifdef CONFIG_DMA_SHARED_BUFFER
 	case KBASE_MEM_TYPE_IMPORTED_UMM:
+		if (alloc->imported.umm.sgt)	/* left mapped by forge_sticky_umm */
+			dma_buf_unmap_attachment(alloc->imported.umm.dma_attachment,
+						 alloc->imported.umm.sgt,
+						 DMA_BIDIRECTIONAL);
 		dma_buf_detach(alloc->imported.umm.dma_buf,
 			       alloc->imported.umm.dma_attachment);
 		dma_buf_put(alloc->imported.umm.dma_buf);
