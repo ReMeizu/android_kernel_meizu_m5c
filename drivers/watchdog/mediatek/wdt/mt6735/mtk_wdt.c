@@ -58,6 +58,7 @@
  * manual warm Vol+ catch remains the reliable path. */
 #include <linux/workqueue.h>
 #include <linux/kthread.h>
+#include <linux/moduleparam.h>
 #include <linux/sched.h>	/* sched_clock() */
 extern void rtc_forge_mark_recovery(int on);
 extern void forge_kmark_ptr(int ms, unsigned long v);
@@ -189,6 +190,13 @@ static int forge_panic_cb(struct notifier_block *nb, unsigned long ev, void *p)
 static struct notifier_block forge_panic_nb = {
 	.notifier_call = forge_panic_cb, .priority = 0x7fffffff };
 
+/* Written 1 by a userspace guard (the OHOS chainload on m5c) that is
+ * about to reboot: stop kicking, so a reboot that hangs in a driver's
+ * shutdown still ends in a watchdog reset instead of a live, fed hang.
+ * /sys/module/kernel/parameters/forge_deadman_stop */
+static int forge_deadman_stop;
+core_param(forge_deadman_stop, forge_deadman_stop, int, 0644);
+
 static int forge_deadman_fn(void *arg)
 {
 	int marked = 0, loops = 0;
@@ -219,6 +227,10 @@ static int forge_deadman_fn(void *arg)
 		 * UNLESS userspace has configured the android0 gadget
 		 * (forge_userspace_alive). A wedged boot self-resets WARM, the
 		 * DRAM markers survive, and the Vol+ catch lands in TWRP. */
+		if (READ_ONCE(forge_deadman_stop)) {
+			pr_emerg("FORGE deadman: stop requested, no more kicks -> WDT reset\n");
+			break;
+		}
 		if (loops >= 120 && !forge_userspace_alive) {
 			forge_kmark_ptr(105, (unsigned long)loops);
 			pr_emerg("FORGE deadman: no userspace by %d loops, stop kicking -> WDT reset\n",
