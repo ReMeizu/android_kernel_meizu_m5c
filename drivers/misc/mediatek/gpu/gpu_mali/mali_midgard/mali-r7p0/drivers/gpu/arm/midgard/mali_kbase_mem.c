@@ -674,12 +674,13 @@ void kbase_mmu_disable_as(struct kbase_device *kbdev, int as_nr)
 }
 
 #ifdef CONFIG_DMA_SHARED_BUFFER
-/* m5c OpenHarmony diagnostics (debugfs mali0/forge_umm_map_on_import),
- * default off: map an imported dma-buf on the GPU as soon as it gets a GPU
- * VA, and pin that mapping (usage count 1) until the region is freed, so a
- * job that reads it without listing it in its external resources still finds
- * the pages. */
-u8 forge_umm_map_on_import;
+/* m5c OpenHarmony (debugfs mali0/forge_umm_map_on_import), default on: map
+ * an imported dma-buf on the GPU as soon as it gets a GPU VA, and pin that
+ * mapping (usage count 1) until the region is freed.  Under libhybris the
+ * Mali r7p0 user driver reads imported window buffers from jobs that do not
+ * list them as external resources, so they were never mapped and every such
+ * read was a translation fault (black frames). */
+u8 forge_umm_map_on_import = 1;
 int kbase_jd_umm_map(struct kbase_context *kctx, struct kbase_va_region *reg);
 #endif
 
