@@ -3313,6 +3313,7 @@ static int kbase_device_debugfs_init(struct kbase_device *kbdev)
 			&kbdev->debug_gpu_page_tables);
 	{
 		extern u8 forge_no_shrink, forge_trace_shrink, forge_sticky_umm;
+		extern u8 forge_umm_map_on_import;
 
 		debugfs_create_u8("forge_no_shrink", 0644,
 				kbdev->mali_debugfs_directory, &forge_no_shrink);
@@ -3320,6 +3321,8 @@ static int kbase_device_debugfs_init(struct kbase_device *kbdev)
 				kbdev->mali_debugfs_directory, &forge_trace_shrink);
 		debugfs_create_u8("forge_sticky_umm", 0644,
 				kbdev->mali_debugfs_directory, &forge_sticky_umm);
+		debugfs_create_u8("forge_umm_map_on_import", 0644,
+				kbdev->mali_debugfs_directory, &forge_umm_map_on_import);
 	}
 
 	return 0;

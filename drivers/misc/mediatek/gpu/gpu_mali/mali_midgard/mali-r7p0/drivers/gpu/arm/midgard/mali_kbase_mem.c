@@ -673,6 +673,16 @@ void kbase_mmu_disable_as(struct kbase_device *kbdev, int as_nr)
 	kbdev->mmu_mode->disable_as(kbdev, as_nr);
 }
 
+#ifdef CONFIG_DMA_SHARED_BUFFER
+/* m5c OpenHarmony diagnostics (debugfs mali0/forge_umm_map_on_import),
+ * default off: map an imported dma-buf on the GPU as soon as it gets a GPU
+ * VA, and pin that mapping (usage count 1) until the region is freed, so a
+ * job that reads it without listing it in its external resources still finds
+ * the pages. */
+u8 forge_umm_map_on_import;
+int kbase_jd_umm_map(struct kbase_context *kctx, struct kbase_va_region *reg);
+#endif
+
 int kbase_gpu_mmap(struct kbase_context *kctx, struct kbase_va_region *reg, u64 addr, size_t nr_pages, size_t align)
 {
 	int err;
@@ -730,6 +740,13 @@ int kbase_gpu_mmap(struct kbase_context *kctx, struct kbase_va_region *reg, u64 
 		if (err)
 			goto bad_insert;
 		kbase_mem_phy_alloc_gpu_mapped(reg->gpu_alloc);
+#ifdef CONFIG_DMA_SHARED_BUFFER
+		if (forge_umm_map_on_import &&
+		    reg->gpu_alloc->type == KBASE_MEM_TYPE_IMPORTED_UMM &&
+		    !reg->gpu_alloc->imported.umm.sgt &&
+		    !kbase_jd_umm_map(kctx, reg))
+			reg->gpu_alloc->imported.umm.current_mapping_usage_count++;
+#endif
 	}
 
 	return err;
