@@ -326,7 +326,13 @@ int kbase_mem_flags_change(struct kbase_context *kctx, u64 gpu_addr, unsigned in
 		 * as memory should not be in use by the GPU when updating the flags.
 		 */
 		ret = 0;
-		WARN_ON(reg->gpu_alloc->imported.umm.current_mapping_usage_count);
+		{
+			extern u8 forge_umm_map_on_import;
+
+			/* the map-on-import pin holds one use of its own */
+			WARN_ON(reg->gpu_alloc->imported.umm.current_mapping_usage_count >
+				(forge_umm_map_on_import && reg->gpu_alloc->imported.umm.sgt ? 1 : 0));
+		}
 		break;
 #endif
 	default:

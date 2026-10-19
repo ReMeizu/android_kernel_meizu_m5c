@@ -744,9 +744,14 @@ int kbase_gpu_mmap(struct kbase_context *kctx, struct kbase_va_region *reg, u64 
 #ifdef CONFIG_DMA_SHARED_BUFFER
 		if (forge_umm_map_on_import &&
 		    reg->gpu_alloc->type == KBASE_MEM_TYPE_IMPORTED_UMM &&
-		    !reg->gpu_alloc->imported.umm.sgt &&
-		    !kbase_jd_umm_map(kctx, reg))
-			reg->gpu_alloc->imported.umm.current_mapping_usage_count++;
+		    !reg->gpu_alloc->imported.umm.sgt) {
+			if (!kbase_jd_umm_map(kctx, reg))
+				reg->gpu_alloc->imported.umm.current_mapping_usage_count++;
+			else
+				dev_warn(kctx->kbdev->dev,
+					 "forge: map-on-import failed for %llx+%zx\n",
+					 reg->start_pfn, reg->nr_pages);
+		}
 #endif
 	}
 
