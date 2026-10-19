@@ -190,6 +190,7 @@ struct kbase_va_region {
 
 	u64 start_pfn;		/* The PFN in GPU space */
 	size_t nr_pages;
+	unsigned long forge_born;	/* m5c diagnostics: jiffies at creation */
 
 /* Free region */
 #define KBASE_REG_FREE              (1ul << 0)

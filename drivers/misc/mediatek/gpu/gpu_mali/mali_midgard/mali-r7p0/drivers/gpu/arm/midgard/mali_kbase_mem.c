@@ -602,6 +602,7 @@ struct kbase_va_region *kbase_alloc_free_region(struct kbase_context *kctx, u64 
 	new_reg->gpu_alloc = NULL; /* no alloc bound yet */
 	new_reg->kctx = kctx;
 	new_reg->flags = zone | KBASE_REG_FREE;
+	new_reg->forge_born = jiffies;
 
 	new_reg->flags |= KBASE_REG_GROWABLE;
 

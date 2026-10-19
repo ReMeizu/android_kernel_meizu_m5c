@@ -74,6 +74,74 @@ static void kbase_mmu_sync_pgd(struct device *dev,
  *        a 4kB physical page.
  */
 
+/*
+ * m5c OpenHarmony diagnostics: a ring of the last page-table teardowns
+ * {kctx, vpfn, nr, caller, jiffies}.  On a "not growable" fault the faulting
+ * region (pages backed, creation time) and every teardown that covered the
+ * faulting page are printed, for the first 40 faults of a boot.  Tells
+ * "pages torn down under a live region" from "region recreated at the same
+ * VA while a job still used the old one".
+ */
+#define FORGE_TD_RING 1024
+struct forge_td {
+	struct kbase_context *kctx;
+	u64 vpfn;
+	size_t nr;
+	void *caller;
+	unsigned long j;
+};
+static struct forge_td forge_td_ring[FORGE_TD_RING];
+static unsigned int forge_td_head;
+static DEFINE_SPINLOCK(forge_td_lock);
+static unsigned int forge_fault_dumps;
+
+static void forge_td_record(struct kbase_context *kctx, u64 vpfn, size_t nr,
+			    void *caller)
+{
+	unsigned long flags;
+	struct forge_td *e;
+
+	spin_lock_irqsave(&forge_td_lock, flags);
+	e = &forge_td_ring[forge_td_head++ % FORGE_TD_RING];
+	e->kctx = kctx;
+	e->vpfn = vpfn;
+	e->nr = nr;
+	e->caller = caller;
+	e->j = jiffies;
+	spin_unlock_irqrestore(&forge_td_lock, flags);
+}
+
+static void forge_fault_dump(struct kbase_context *kctx,
+			     struct kbase_va_region *region, u64 fault_pfn)
+{
+	unsigned long flags, now = jiffies;
+	unsigned int i, n, hits = 0;
+
+	if (forge_fault_dumps >= 40)
+		return;
+	forge_fault_dumps++;
+	pr_info("forge-mmu: fault pfn %llx region %llx+%zx nents %zu type %d flags %lx age %ums\n",
+		fault_pfn, region->start_pfn, region->nr_pages,
+		region->gpu_alloc ? region->gpu_alloc->nents : 0,
+		region->gpu_alloc ? (int)region->gpu_alloc->type : -1,
+		region->flags, jiffies_to_msecs(now - region->forge_born));
+	spin_lock_irqsave(&forge_td_lock, flags);
+	n = min_t(unsigned int, forge_td_head, FORGE_TD_RING);
+	for (i = 1; i <= n && hits < 4; i++) {
+		struct forge_td *e = &forge_td_ring[(forge_td_head - i) % FORGE_TD_RING];
+
+		if (e->kctx != kctx || fault_pfn < e->vpfn || fault_pfn >= e->vpfn + e->nr)
+			continue;
+		hits++;
+		pr_info("forge-mmu:  teardown %llx+%zx by %pS %ums ago%s\n",
+			e->vpfn, e->nr, e->caller, jiffies_to_msecs(now - e->j),
+			time_after(e->j, region->forge_born) ? "" : " (before region was created)");
+	}
+	spin_unlock_irqrestore(&forge_td_lock, flags);
+	if (!hits)
+		pr_info("forge-mmu:  no teardown of this page in the last %u\n", n);
+}
+
 static void kbase_mmu_report_fault_and_kill(struct kbase_context *kctx,
 		struct kbase_as *as, const char *reason_str);
 
@@ -163,6 +231,7 @@ void page_fault_worker(struct work_struct *data)
 
 	if ((region->flags & GROWABLE_FLAGS_REQUIRED)
 			!= GROWABLE_FLAGS_REQUIRED) {
+		forge_fault_dump(kctx, region, fault_pfn);
 		kbase_gpu_vm_unlock(kctx);
 		kbase_mmu_report_fault_and_kill(kctx, faulting_as,
 				"Memory is not growable");
@@ -809,6 +878,7 @@ int kbase_mmu_teardown_pages(struct kbase_context *kctx, u64 vpfn, size_t nr)
 
 	KBASE_DEBUG_ASSERT(NULL != kctx);
 	beenthere(kctx, "kctx %p vpfn %lx nr %zd", (void *)kctx, (unsigned long)vpfn, nr);
+	forge_td_record(kctx, vpfn, nr, __builtin_return_address(0));
 
 	lockdep_assert_held(&kctx->reg_lock);
 
