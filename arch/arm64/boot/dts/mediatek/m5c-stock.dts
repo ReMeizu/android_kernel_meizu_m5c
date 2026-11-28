@@ -2428,9 +2428,9 @@
 			#address-cells = <0x01>;
 			#size-cells = <0x00>;
 
-			cap_touch@5d {
-				compatible = "mediatek,cap_touch";
-				reg = <0x5d>;
+			cap_touch@38 {
+				compatible = "mediatek,ft_cap_touch";
+				reg = <0x38>;
 				status = "okay";
 			};
 

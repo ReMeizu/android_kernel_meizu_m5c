@@ -1111,10 +1111,12 @@ static int tpd_remove(struct i2c_client *client)
 void tpd_gpio_output_focal(int pin, int level)
 {
 	//mutex_lock(&tpd_set_gpio_mutex);
+	if (IS_ERR_OR_NULL(pinctrl3))
+		return;
 	if (pin == 2) {
-		if (level)
+		if (level && !IS_ERR_OR_NULL(focal_power_output1))
 			pinctrl_select_state(pinctrl3, focal_power_output1);
-		else
+		else if (!level && !IS_ERR_OR_NULL(focal_power_output0))
 			pinctrl_select_state(pinctrl3, focal_power_output0);
 	} 
 	//mutex_unlock(&tpd_set_gpio_mutex);
