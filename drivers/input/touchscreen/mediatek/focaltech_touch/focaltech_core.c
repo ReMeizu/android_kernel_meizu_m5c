@@ -928,17 +928,18 @@ tpd_power_on(1);
     mutex_init(&ts_data->report_mutex);
     /* Init I2C */
     fts_i2c_init();
-	    ret = fts_input_init(ts_data);
-    if (ret) {
-        FTS_ERROR("fts input initialize fail");
-        goto err_input_init;
-    }
 
-  fts_reset_proc(200);
-	
+    fts_reset_proc(200);
+
     ret = fts_get_ic_information(ts_data);
     if (ret) {
         FTS_ERROR("not focal IC, unregister driver");
+        goto err_ic_info;
+    }
+
+    ret = fts_input_init(ts_data);
+    if (ret) {
+        FTS_ERROR("fts input initialize fail");
         goto err_input_init;
     }
 	
@@ -1030,10 +1031,13 @@ err_irq_req:
         ts_data->thread_tpd = NULL;
     }
 err_input_init:
+err_ic_info:
+    fts_i2c_exit();
     if (ts_data->ts_workqueue)
         destroy_workqueue(ts_data->ts_workqueue);
     kfree_safe(ts_data->point_buf);
     kfree_safe(ts_data->events);
+    fts_data = NULL;
     devm_kfree(&client->dev, ts_data);
 
     FTS_FUNC_EXIT();
@@ -1111,10 +1115,12 @@ static int tpd_remove(struct i2c_client *client)
 void tpd_gpio_output_focal(int pin, int level)
 {
 	//mutex_lock(&tpd_set_gpio_mutex);
+	if (IS_ERR_OR_NULL(pinctrl3))
+		return;
 	if (pin == 2) {
-		if (level)
+		if (level && !IS_ERR_OR_NULL(focal_power_output1))
 			pinctrl_select_state(pinctrl3, focal_power_output1);
-		else
+		else if (!level && !IS_ERR_OR_NULL(focal_power_output0))
 			pinctrl_select_state(pinctrl3, focal_power_output0);
 	} 
 	//mutex_unlock(&tpd_set_gpio_mutex);
@@ -1157,6 +1163,13 @@ static int tpd_local_init(void)
 
     if (i2c_add_driver(&tpd_i2c_driver) != 0) {
         FTS_ERROR("[TPD]: Unable to add fts i2c driver!!");
+        FTS_FUNC_EXIT();
+        return -1;
+    }
+
+    if (tpd_load_status == 0) {
+        FTS_INFO("[TPD]: FocalTech IC not detected, removing fts i2c driver");
+        i2c_del_driver(&tpd_i2c_driver);
         FTS_FUNC_EXIT();
         return -1;
     }
