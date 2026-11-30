@@ -1633,8 +1633,10 @@ static s32 tpd_i2c_probe(struct i2c_client *client, const struct i2c_device_id *
 	i2c_client_point = client;
 	ret = tpd_power_on(client);
 
-	if (ret < 0)
-		GTP_ERROR("I2C communication ERROR!");
+	if (ret < 0) {
+		GTP_ERROR("I2C communication ERROR! Goodix IC not detected, aborting probe.\n");
+		return -ENODEV;
+	}
 
 #ifdef VELOCITY_CUSTOM
 	tpd_v_magnify_x = TPD_VELOCITY_CUSTOM_X;
@@ -1644,8 +1646,10 @@ static s32 tpd_i2c_probe(struct i2c_client *client, const struct i2c_device_id *
 
 	ret = gtp_read_version(client, &version_info);
 
-	if (ret < 0)
-		GTP_ERROR("Read version failed.");
+	if (ret < 0) {
+		GTP_ERROR("Read version failed. Goodix IC not detected, aborting probe.\n");
+		return -ENODEV;
+	}
 
 	ret = gtp_init_panel(client);
 

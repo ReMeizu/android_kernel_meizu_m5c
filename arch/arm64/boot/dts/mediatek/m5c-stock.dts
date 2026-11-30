@@ -2434,6 +2434,12 @@
 				status = "okay";
 			};
 
+			ft_cap_touch@38 {
+				compatible = "mediatek,ft_cap_touch";
+				reg = <0x38>;
+				status = "okay";
+			};
+
 			i2c_lcd_bias@3e {
 				compatible = "mediatek,i2c_lcd_bias";
 				reg = <0x3e>;
