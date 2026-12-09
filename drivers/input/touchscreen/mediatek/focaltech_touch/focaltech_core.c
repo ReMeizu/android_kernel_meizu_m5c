@@ -461,7 +461,7 @@ static int fts_input_report_key(struct fts_ts_data *data, int index)
             tpd_button(events[index].x, events[index].y, 1);
             FTS_DEBUG("Key(%d, %d) DOWN", events[index].x, events[index].y);
         } else {
-            data[index].key_down = false;
+            data->key_down = false;
             tpd_button(events[index].x, events[index].y, 0);
             FTS_DEBUG("Key(%d, %d) UP", events[index].x, events[index].y);
         }
@@ -807,6 +807,9 @@ static int fts_input_init(struct fts_ts_data *ts_data)
 #if FTS_MT_PROTOCOL_B_EN
     input_mt_init_slots(tpd->dev, tpd_dts_data.touch_max_num, INPUT_MT_DIRECT);
 #endif
+#if FTS_REPORT_PRESSURE_EN
+    input_set_abs_params(tpd->dev, ABS_MT_PRESSURE, 0, 255, 0, 0);
+#endif
 
     point_num = tpd_dts_data.touch_max_num;
     ts_data->pnt_buf_size = point_num * FTS_ONE_TCH_LEN + 3;
@@ -927,7 +930,11 @@ tpd_power_on(1);
     spin_lock_init(&ts_data->irq_lock);
     mutex_init(&ts_data->report_mutex);
     /* Init I2C */
-    fts_i2c_init();
+    ret = fts_i2c_init();
+    if (ret) {
+        FTS_ERROR("fts i2c initialize fail");
+        goto err_ic_info;
+    }
 
     fts_reset_proc(200);
 

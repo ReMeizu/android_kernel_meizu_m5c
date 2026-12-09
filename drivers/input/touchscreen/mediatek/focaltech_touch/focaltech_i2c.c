@@ -57,6 +57,7 @@ static DEFINE_MUTEX(i2c_rw_access);
 #ifdef CONFIG_MTK_I2C_EXTENSION
 u8 *g_dma_buff_va = NULL;
 dma_addr_t g_dma_buff_pa = 0;
+static struct device *g_dma_dev = NULL;
 #endif
 
 /*****************************************************************************
@@ -67,7 +68,7 @@ dma_addr_t g_dma_buff_pa = 0;
 * Static function prototypes
 *****************************************************************************/
 #ifdef CONFIG_MTK_I2C_EXTENSION
-static void fts_i2c_msg_dma_alloct(void);
+static int fts_i2c_msg_dma_alloct(void);
 static void fts_i2c_msg_dma_release(void);
 #endif
 /*****************************************************************************
@@ -86,36 +87,50 @@ int fts_i2c_read(struct i2c_client *client, char *writebuf, int writelen, char *
 {
     int ret = 0;
     int i = 0;
+    u32 orig_ext_flag;
 
     if (client == NULL) {
         FTS_ERROR("[IIC][DMA]i2c_client==NULL!");
         return -EINVAL;
     }
 
+    if (g_dma_buff_va == NULL) {
+        FTS_ERROR("[IIC][DMA]g_dma_buff_va==NULL!");
+        return -ENOMEM;
+    }
+
     mutex_lock(&i2c_rw_access);
+    orig_ext_flag = client->ext_flag;
     if ( (writelen > 0) && (writelen <= DMA_BUFFER_LENGTH) ) {
         memcpy(g_dma_buff_va, writebuf, writelen);
-        client->addr = ((client->addr & I2C_MASK_FLAG) | I2C_DMA_FLAG);
+        client->addr = client->addr & I2C_MASK_FLAG;
+        client->ext_flag = (orig_ext_flag & I2C_MASK_FLAG) | I2C_DMA_FLAG;
         for (i = 0; i < I2C_RETRY_NUMBER; i++) {
-            ret = i2c_master_send(client, (unsigned char *)g_dma_buff_pa, writelen);
+            ret = i2c_master_send(client, (unsigned char *)(uintptr_t)g_dma_buff_pa, writelen);
             if (ret != writelen) {
                 FTS_ERROR("[IIC]: i2c_master_send faild, ret=%d!!", ret);
             } else
                 break;
         }
-        client->addr = client->addr & I2C_MASK_FLAG & (~ I2C_DMA_FLAG);
+        client->ext_flag = orig_ext_flag;
+        if (ret < 0) {
+            mutex_unlock(&i2c_rw_access);
+            return ret;
+        }
     }
     if ( (readlen > 0) && (readlen <= DMA_BUFFER_LENGTH) ) {
-        client->addr = ((client->addr & I2C_MASK_FLAG) | I2C_DMA_FLAG);
+        client->addr = client->addr & I2C_MASK_FLAG;
+        client->ext_flag = (orig_ext_flag & I2C_MASK_FLAG) | I2C_DMA_FLAG;
         for (i = 0; i < I2C_RETRY_NUMBER; i++) {
-            ret = i2c_master_recv(client, (unsigned char *)g_dma_buff_pa, readlen);
+            ret = i2c_master_recv(client, (unsigned char *)(uintptr_t)g_dma_buff_pa, readlen);
             if (ret != readlen) {
                 FTS_ERROR("[IIC]: i2c_master_recv faild, ret=%d!!", ret);
             } else
                 break;
         }
-        memcpy(readbuf, g_dma_buff_va, readlen);
-        client->addr = client->addr & I2C_MASK_FLAG & (~ I2C_DMA_FLAG);
+        if (ret > 0)
+            memcpy(readbuf, g_dma_buff_va, readlen);
+        client->ext_flag = orig_ext_flag;
     } else
         FTS_ERROR("i2c read len(%d) fail", readlen);
     mutex_unlock(&i2c_rw_access);
@@ -133,24 +148,32 @@ int fts_i2c_write(struct i2c_client *client, char *writebuf, int writelen)
 {
     int ret = 0;
     int i = 0;
+    u32 orig_ext_flag;
 
     if (client == NULL) {
         FTS_ERROR("[IIC][DMA]i2c_client==NULL!");
         return -EINVAL;
     }
 
+    if (g_dma_buff_va == NULL) {
+        FTS_ERROR("[IIC][DMA]g_dma_buff_va==NULL!");
+        return -ENOMEM;
+    }
+
     mutex_lock(&i2c_rw_access);
+    orig_ext_flag = client->ext_flag;
     if ( (writelen > 0) && (writelen <= DMA_BUFFER_LENGTH) ) {
         memcpy(g_dma_buff_va, writebuf, writelen);
-        client->addr = ((client->addr & I2C_MASK_FLAG) | I2C_DMA_FLAG);
+        client->addr = client->addr & I2C_MASK_FLAG;
+        client->ext_flag = (orig_ext_flag & I2C_MASK_FLAG) | I2C_DMA_FLAG;
         for (i = 0; i < I2C_RETRY_NUMBER; i++) {
-            ret = i2c_master_send(client, (unsigned char *)g_dma_buff_pa, writelen);
+            ret = i2c_master_send(client, (unsigned char *)(uintptr_t)g_dma_buff_pa, writelen);
             if (ret != writelen) {
                 FTS_ERROR("[IIC]: i2c_master_send faild, ret=%d!!", ret);
             } else
                 break;
         }
-        client->addr = client->addr & I2C_MASK_FLAG & (~ I2C_DMA_FLAG);
+        client->ext_flag = orig_ext_flag;
     } else
         FTS_ERROR("i2c write len(%d) fail", writelen);
     mutex_unlock(&i2c_rw_access);
@@ -165,18 +188,27 @@ int fts_i2c_write(struct i2c_client *client, char *writebuf, int writelen)
 * Output: no
 * Return: fail <0
 ***********************************************************************/
-static void fts_i2c_msg_dma_alloct(void)
+static int fts_i2c_msg_dma_alloct(void)
 {
+    struct device *dma_dev = tpd ? tpd->tpd_dev : NULL;
+
     FTS_FUNC_ENTER();
+    if (!dma_dev) {
+        FTS_ERROR("[IIC]: tpd_dev==NULL, cannot allocate DMA I2C Buffer!!");
+        return -ENODEV;
+    }
     if (NULL == g_dma_buff_va) {
-        fts_data->input_dev->dev.coherent_dma_mask = DMA_BIT_MASK(32);
-        g_dma_buff_va = (u8 *)dma_alloc_coherent(&fts_data->input_dev->dev, DMA_BUFFER_LENGTH, &g_dma_buff_pa, GFP_KERNEL);
+        dma_dev->coherent_dma_mask = DMA_BIT_MASK(32);
+        g_dma_buff_va = (u8 *)dma_alloc_coherent(dma_dev, DMA_BUFFER_LENGTH, &g_dma_buff_pa, GFP_KERNEL | GFP_DMA32);
 
         if (!g_dma_buff_va) {
             FTS_ERROR("[IIC]: Allocate DMA I2C Buffer failed!!");
+            return -ENOMEM;
         }
+        g_dma_dev = dma_dev;
     }
     FTS_FUNC_EXIT();
+    return 0;
 }
 
 /************************************************************************
@@ -190,10 +222,11 @@ static void fts_i2c_msg_dma_release(void)
 {
     FTS_FUNC_ENTER();
     if (g_dma_buff_va) {
-        dma_free_coherent(NULL, DMA_BUFFER_LENGTH, g_dma_buff_va, g_dma_buff_pa);
+        dma_free_coherent(g_dma_dev, DMA_BUFFER_LENGTH, g_dma_buff_va, g_dma_buff_pa);
         g_dma_buff_va = NULL;
         g_dma_buff_pa = 0;
-        FTS_ERROR("[IIC]: Allocated DMA I2C Buffer release!!");
+        g_dma_dev = NULL;
+        FTS_INFO("[IIC]: Allocated DMA I2C Buffer release!!");
     }
     FTS_FUNC_EXIT();
 }
@@ -365,13 +398,15 @@ void fts_i2c_hid2std(struct i2c_client *client)
 ***********************************************************************/
 int fts_i2c_init(void)
 {
+    int ret = 0;
+
     FTS_FUNC_ENTER();
 #ifdef CONFIG_MTK_I2C_EXTENSION
-    fts_i2c_msg_dma_alloct();
+    ret = fts_i2c_msg_dma_alloct();
 #endif
 
     FTS_FUNC_EXIT();
-    return 0;
+    return ret;
 }
 /************************************************************************
 * Name: fts_i2c_exit
